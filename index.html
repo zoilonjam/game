@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>💖 Healthy Mania 💖</title>
+
+<link href="https://fonts.googleapis.com/css2?family=Fredoka&display=swap" rel="stylesheet">
+
+<style>
+body{
+  margin:0;
+  font-family:'Fredoka',sans-serif;
+  background:linear-gradient(#ffe4ec,#ffc0cb);
+  display:flex;
+  justify-content:center;
+  align-items:center;
+  height:100vh;
+}
+
+.screen{display:none;text-align:center;}
+.active{display:block;}
+
+.game-container{
+  background:#fff0f5;
+  padding:20px;
+  border-radius:25px;
+  box-shadow:0 0 25px hotpink;
+  position:relative;
+}
+
+#game-area{
+  width:320px;height:400px;
+  background:#ffe4ec;
+  border-radius:15px;
+  position:relative;
+  overflow:hidden;
+}
+
+/* ITEMS */
+.item{
+  position:absolute;
+  font-size:26px;
+}
+
+/* BUCKET */
+#basket{
+  position:absolute;
+  bottom:5px;
+  width:60px;
+  height:60px;
+  display:flex;
+  justify-content:center;
+  align-items:center;
+  font-size:40px;
+  left:130px;
+}
+
+/* HEALTH */
+#health{
+  width:100%;
+  height:10px;
+  background:#ffd6e7;
+  border-radius:10px;
+  overflow:hidden;
+  margin-bottom:5px;
+}
+#health-bar{
+  height:100%;
+  width:100%;
+  background:hotpink;
+}
+
+/* BUTTON */
+button{
+  margin:6px;
+  background:#ff69b4;
+  border:none;
+  padding:10px;
+  border-radius:20px;
+  color:white;
+  cursor:pointer;
+}
+
+/* SHOP STATES */
+.owned{background:gray;}
+.equipped{background:green;}
+
+/* FIX CLICK BLOCKING */
+#achievement{
+ pointer-events:none;
+ position:absolute;
+ top:10px;
+ left:50%;
+ transform:translateX(-50%);
+ background:#ff69b4;
+ color:white;
+ padding:8px 12px;
+ border-radius:15px;
+ display:none;
+}
+</style>
+</head>
+
+<body>
+
+<!-- MENU -->
+<div id="menu" class="screen active game-container">
+<h1>💖 Healthy Mania 💖</h1>
+<p>High Score: <span id="highScore">0</span></p>
+<p>Coins: <span id="coins">0</span></p>
+<button id="playBtn">Play</button>
+<button id="shopBtn">Shop</button>
+</div>
+
+<!-- SHOP -->
+<div id="shop" class="screen game-container">
+<h2>🛒 Skins</h2>
+<div id="shopItems"></div>
+<button id="backBtn">Back</button>
+</div>
+
+<!-- GAME -->
+<div id="game" class="screen game-container">
+<h2>💖 Catch Them 💖</h2>
+
+<div id="health"><div id="health-bar"></div></div>
+
+<p>Score: <span id="score">0</span></p>
+<p>Coins: <span id="coinsUI">0</span></p>
+<p>Level: <span id="level">1</span></p>
+
+<div id="achievement"></div>
+
+<div id="game-area">
+<div id="basket">🧺</div>
+</div>
+</div>
+
+<!-- GAME OVER -->
+<div id="gameOver" class="screen game-container">
+<h1>💀 Game Over</h1>
+<p>Score: <span id="finalScore"></span></p>
+<button onclick="location.reload()">Menu</button>
+</div>
+
+<script>
+
+// DATA
+const skins=[
+{emoji:"🧺",price:0},
+{emoji:"🪣",price:25},
+{emoji:"🛒",price:50},
+{emoji:"🎁",price:100}
+];
+
+const items=[
+{emoji:"🍎",type:"normal"},
+{emoji:"🍌",type:"normal"},
+{emoji:"🍇",type:"normal"},
+{emoji:"🍓",type:"normal"},
+{emoji:"🥭",type:"normal"},
+{emoji:"🍉",type:"normal"},
+{emoji:"💎",type:"bonus"},
+{emoji:"⏰",type:"time"},
+{emoji:"💣",type:"bomb"}
+];
+
+// STORAGE
+let coins = Number(localStorage.getItem("coins")) || 100;
+let owned = JSON.parse(localStorage.getItem("owned")) || ["🧺"];
+let equipped = localStorage.getItem("skin") || "🧺";
+let highScore = Number(localStorage.getItem("highScore")) || 0;
+
+// GAME STATE
+let score=0, level=1, health=100;
+let spawnSpeed=800;
+let combo=0;
+let spawnInterval, gameInterval;
+
+// UI
+function showScreen(id){
+ document.querySelectorAll(".screen").forEach(s=>s.classList.remove("active"));
+ document.getElementById(id).classList.add("active");
+
+ if(id==="shop") renderShop();
+ updateUI();
+}
+
+function updateUI(){
+ document.getElementById("coins").innerText=coins;
+ document.getElementById("coinsUI").innerText=coins;
+ document.getElementById("score").innerText=score;
+ document.getElementById("level").innerText=level;
+ document.getElementById("highScore").innerText=highScore;
+ document.getElementById("health-bar").style.width=health+"%";
+}
+
+// SHOP
+function renderShop(){
+ const container=document.getElementById("shopItems");
+ container.innerHTML="";
+
+ skins.forEach(skin=>{
+   const btn=document.createElement("button");
+
+   if(owned.includes(skin.emoji)){
+     btn.innerText = skin.emoji + (equipped===skin.emoji ? " EQUIPPED" : " OWNED");
+     btn.classList.add(equipped===skin.emoji ? "equipped":"owned");
+   }else{
+     btn.innerText = skin.emoji + " ("+skin.price+")";
+   }
+
+   btn.addEventListener("click",()=>buySkin(skin));
+   container.appendChild(btn);
+ });
+}
+
+function buySkin(skin){
+ if(owned.includes(skin.emoji)){
+   equipped=skin.emoji;
+ }else{
+   if(coins>=skin.price){
+     coins-=skin.price;
+     owned.push(skin.emoji);
+     equipped=skin.emoji;
+   }else{
+     showAchievement("Not enough coins!");
+     return;
+   }
+ }
+
+ localStorage.setItem("coins",coins);
+ localStorage.setItem("owned",JSON.stringify(owned));
+ localStorage.setItem("skin",equipped);
+
+ renderShop();
+ updateUI();
+ showAchievement("Equipped!");
+}
+
+// GAME
+function startGame(){
+ score=0;level=1;health=100;combo=0;
+ spawnSpeed=800;
+
+ document.getElementById("basket").innerText=equipped;
+
+ showScreen("game");
+
+ spawnInterval=setInterval(createItem,spawnSpeed);
+
+ gameInterval=setInterval(()=>{
+   spawnSpeed=Math.max(150,spawnSpeed-10);
+   clearInterval(spawnInterval);
+   spawnInterval=setInterval(createItem,spawnSpeed);
+ },2000);
+}
+
+// MOVEMENT
+let basketX=130;
+document.addEventListener("mousemove",(e)=>{
+ const rect=document.getElementById("game-area").getBoundingClientRect();
+ basketX=e.clientX-rect.left-30;
+ basketX=Math.max(0,Math.min(260,basketX));
+ document.getElementById("basket").style.left=basketX+"px";
+});
+
+// ITEMS
+function createItem(){
+ const item=document.createElement("div");
+ item.classList.add("item");
+
+ const chosen=items[Math.random()*items.length|0];
+ item.innerHTML=chosen.emoji;
+ item.dataset.type=chosen.type;
+
+ let x=Math.random()*280,y=0;
+ item.style.left=x+"px";
+
+ document.getElementById("game-area").appendChild(item);
+
+ let fall=setInterval(()=>{
+
+  y+=3+level;
+  item.style.top=y+"px";
+
+  if(y>320 && x>basketX-20 && x<basketX+60){
+
+    if(item.dataset.type==="bomb"){
+      health-=40;
+      if(health<=0) return endGame();
+    }
+
+    if(item.dataset.type==="normal"){score+=1+combo;combo++;}
+    if(item.dataset.type==="bonus"){score+=15;coins+=5;}
+    if(item.dataset.type==="time"){health=Math.min(100,health+20);}
+
+    item.remove();
+    clearInterval(fall);
+    updateUI();
+    return;
+  }
+
+  if(y>400){
+    combo=0;
+    health-=5;
+    if(health<=0) endGame();
+    item.remove();
+    clearInterval(fall);
+    updateUI();
+  }
+
+ },20);
+}
+
+// GAME OVER
+function endGame(){
+ clearInterval(spawnInterval);
+ clearInterval(gameInterval);
+
+ if(score>highScore){
+   highScore=score;
+   localStorage.setItem("highScore",score);
+ }
+
+ localStorage.setItem("coins",coins);
+
+ document.getElementById("finalScore").innerText=score;
+ showScreen("gameOver");
+}
+
+// EFFECT
+function showAchievement(text){
+ const box=document.getElementById("achievement");
+ box.innerText=text;
+ box.style.display="block";
+ setTimeout(()=>box.style.display="none",1200);
+}
+
+// BUTTON EVENTS (NO BUGS)
+document.getElementById("playBtn").addEventListener("click",startGame);
+document.getElementById("shopBtn").addEventListener("click",()=>showScreen("shop"));
+document.getElementById("backBtn").addEventListener("click",()=>showScreen("menu"));
+
+// INIT
+updateUI();
+
+</script>
+</body>
+</html>
